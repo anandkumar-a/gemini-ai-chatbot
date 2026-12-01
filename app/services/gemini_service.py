@@ -1,10 +1,15 @@
 
+import logging
+
 from google import genai
 from google.genai import types
 
 from app.config.settings import get_settings
 from app.services.llm_client import LLMClient
 from app.services.retry_handler import retry_on_failure
+
+
+logger = logging.getLogger("gemini_chatbot.gemini_service")
 
 
 class GeminiService(LLMClient):
@@ -22,6 +27,8 @@ class GeminiService(LLMClient):
             "response_tokens": 0,
             "total_tokens": 0
         }
+
+        logger.info("Gemini service initialized successfully.")
 
     def _build_contents(self, prompt: str, history: list = None):
         """Prepare conversation history and the current user message."""
@@ -86,32 +93,45 @@ class GeminiService(LLMClient):
     ) -> str:
         """Generate a complete response with automatic retries."""
 
-        # Reset previous request usage
         self.last_usage = self._extract_usage(None)
 
-        contents = self._build_contents(prompt, history)
+        logger.info("Gemini response generation started.")
 
-        response = self.client.models.generate_content(
-            model=self.settings.gemini_model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=self.settings.temperature,
-                max_output_tokens=self.settings.max_output_tokens,
-            ),
-        )
+        try:
+            contents = self._build_contents(prompt, history)
 
-        # Capture actual token usage
-        self.last_usage = self._extract_usage(
-            response.usage_metadata
-        )
+            response = self.client.models.generate_content(
+                model=self.settings.gemini_model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    temperature=self.settings.temperature,
+                    max_output_tokens=self.settings.max_output_tokens,
+                ),
+            )
 
-        answer = response.text
+            self.last_usage = self._extract_usage(
+                response.usage_metadata
+            )
 
-        if not answer or not answer.strip():
-            raise RuntimeError("Gemini returned an empty response.")
+            answer = response.text
 
-        return answer.strip()
+            if not answer or not answer.strip():
+                raise RuntimeError(
+                    "Gemini returned an empty response."
+                )
+
+            logger.info(
+                "Gemini response generated successfully. "
+                "Total tokens: %s",
+                self.last_usage["total_tokens"]
+            )
+
+            return answer.strip()
+
+        except Exception:
+            logger.exception("Gemini response generation failed.")
+            raise
 
     def stream_generate(
         self,
@@ -121,47 +141,63 @@ class GeminiService(LLMClient):
     ):
         """Generate a response as a stream of text chunks."""
 
-        # Reset previous request usage
         self.last_usage = self._extract_usage(None)
 
-        contents = self._build_contents(prompt, history)
+        logger.info("Gemini streaming generation started.")
 
-        response_stream = self.client.models.generate_content_stream(
-            model=self.settings.gemini_model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=self.settings.temperature,
-                max_output_tokens=self.settings.max_output_tokens,
-            ),
-        )
+        try:
+            contents = self._build_contents(prompt, history)
 
-        received_text = False
-        usage_metadata = None
-
-        for chunk in response_stream:
-
-            # Capture usage metadata when available
-            chunk_usage = getattr(chunk, "usage_metadata", None)
-
-            if chunk_usage is not None:
-                usage_metadata = chunk_usage
-
-            text = chunk.text
-
-            if text:
-                received_text = True
-                yield text
-
-        # Save usage after the stream finishes
-        self.last_usage = self._extract_usage(usage_metadata)
-
-        if not received_text:
-            raise RuntimeError(
-                "Gemini returned an empty streaming response."
+            response_stream = self.client.models.generate_content_stream(
+                model=self.settings.gemini_model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    temperature=self.settings.temperature,
+                    max_output_tokens=self.settings.max_output_tokens,
+                ),
             )
+
+            received_text = False
+            usage_metadata = None
+
+            for chunk in response_stream:
+
+                chunk_usage = getattr(chunk, "usage_metadata", None)
+
+                if chunk_usage is not None:
+                    usage_metadata = chunk_usage
+
+                text = chunk.text
+
+                if text:
+                    received_text = True
+                    yield text
+
+            self.last_usage = self._extract_usage(usage_metadata)
+
+            if not received_text:
+                raise RuntimeError(
+                    "Gemini returned an empty streaming response."
+                )
+
+            logger.info(
+                "Gemini streaming completed successfully. "
+                "Total tokens: %s",
+                self.last_usage["total_tokens"]
+            )
+
+        except Exception:
+            logger.exception("Gemini streaming generation failed.")
+            raise
 
     def close(self):
         """Close the Gemini client connection."""
 
-        self.client.close()
+        try:
+            self.client.close()
+            logger.info("Gemini client closed successfully.")
+
+        except Exception:
+            logger.exception("Failed to close Gemini client.")
+            raise
