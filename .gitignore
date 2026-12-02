@@ -19,3 +19,8 @@ __pycache__/
 # Log files
 *.log
 logs/
+
+# SQLite database
+data/*.db
+data/*.db-shm
+data/*.db-wal
