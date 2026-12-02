@@ -13,6 +13,8 @@ from app.services.error_handler import get_user_friendly_error
 from app.core.conversation import ConversationManager
 from app.prompts.system_prompt import get_system_prompt
 
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 # Initialize logging
 setup_logging()
@@ -49,6 +51,12 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+# Serve frontend CSS and JavaScript files
+app.mount(
+    "/static",
+    StaticFiles(directory="app/static"),
+    name="static"
+)
 
 # Request model
 class ChatRequest(BaseModel):
@@ -71,12 +79,7 @@ class ChatRequest(BaseModel):
 @app.get("/")
 def root():
 
-    return {
-        "application": "Gemini AI Chatbot",
-        "message": "Welcome to Gemini AI Chatbot API",
-        "version": "1.0.0",
-        "status": "running"
-    }
+    return FileResponse("app/static/index.html")
 
 
 # Health endpoint

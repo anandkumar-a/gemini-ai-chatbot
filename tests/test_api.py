@@ -38,12 +38,19 @@ def client(monkeypatch):
 
 
 # Test root endpoint
+
 def test_root_endpoint(client):
 
     response = client.get("/")
 
     assert response.status_code == 200
-    assert response.json()["status"] == "running"
+
+    # Verify that the root endpoint returns HTML
+    assert "text/html" in response.headers["content-type"]
+
+    # Verify that the chatbot page is returned
+    assert "Gemini AI Chatbot" in response.text
+
 
 
 # Test health endpoint

@@ -1,0 +1,98 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Gemini AI Chatbot</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+
+    <div class="app-container">
+
+        <!-- Sidebar -->
+        <aside class="sidebar">
+
+            <div class="sidebar-header">
+                <h2>Gemini AI</h2>
+                <button id="new-chat-btn">+ New Chat</button>
+            </div>
+
+            <div class="sidebar-content">
+                <p>Your conversations</p>
+                <div id="session-list"></div>
+            </div>
+
+            <div class="sidebar-footer">
+                <p>Powered by Gemini API</p>
+            </div>
+
+        </aside>
+
+
+        <!-- Main Chat Area -->
+        <main class="chat-container">
+
+            <!-- Header -->
+            <header class="chat-header">
+                <h2>Gemini AI Assistant</h2>
+                <span id="api-status">Checking API...</span>
+            </header>
+
+
+            <!-- Chat Messages -->
+            <section id="chat-messages" class="chat-messages">
+
+                <div class="welcome-screen" id="welcome-screen">
+
+                    <h1>Hello! How can I help you?</h1>
+
+                    <p>
+                        Ask me anything. I'm here to help you learn,
+                        explore and solve problems.
+                    </p>
+
+                </div>
+
+            </section>
+
+
+            <!-- Message Input -->
+            <footer class="chat-input-container">
+
+                <form id="chat-form">
+
+                    <textarea
+                        id="message-input"
+                        placeholder="Message Gemini AI..."
+                        rows="1"
+                        required
+                    ></textarea>
+
+                    <button type="submit" id="send-btn">
+                        Send
+                    </button>
+
+                </form>
+
+                <p class="input-note">
+                    AI responses may not always be accurate.
+                </p>
+
+            </footer>
+
+        </main>
+
+    </div>
+
+
+    <script src="/static/script.js"></script>
+
+</body>
+
+</html>
