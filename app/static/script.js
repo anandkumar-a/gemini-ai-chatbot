@@ -1,7 +1,7 @@
 
-// ======================================
-// DOM ELEMENTS
-// ======================================
+ // ======================================
+ // DOM ELEMENTS
+ // ======================================
 
 const chatForm = document.getElementById("chat-form");
 const messageInput = document.getElementById("message-input");
@@ -30,39 +30,9 @@ const API_BASE_URL = "";
 function saveSessions() {
 
     localStorage.setItem(
-        "gemini_sessions",
-        JSON.stringify(sessions)
-    );
-
-    localStorage.setItem(
         "gemini_active_session",
         currentSessionId || ""
     );
-}
-
-
-function loadSessions() {
-
-    try {
-
-        sessions = JSON.parse(
-            localStorage.getItem("gemini_sessions") || "[]"
-        );
-
-        if (!Array.isArray(sessions)) {
-            sessions = [];
-        }
-
-    } catch (error) {
-
-        sessions = [];
-
-    }
-
-    currentSessionId = localStorage.getItem(
-        "gemini_active_session"
-    );
-
 }
 
 
@@ -86,9 +56,11 @@ async function apiRequest(endpoint, options = {}) {
     const data = await response.json();
 
     if (!response.ok) {
+
         throw new Error(
             data.detail || "Something went wrong."
         );
+
     }
 
     return data;
@@ -118,6 +90,148 @@ async function checkAPIStatus() {
 }
 
 
+
+// ======================================
+// SESSION TIMESTAMP HELPERS
+// ======================================
+
+function formatSessionTimestamp(timestamp) {
+
+    if (!timestamp) {
+        return "No activity yet";
+    }
+
+    // SQLite CURRENT_TIMESTAMP is stored as UTC without a timezone suffix.
+    let normalizedTimestamp = String(timestamp).trim();
+
+    if (!/[zZ]|[+-]\d{2}:\d{2}$/.test(normalizedTimestamp)) {
+        normalizedTimestamp = normalizedTimestamp.replace(" ", "T") + "Z";
+    }
+
+    const date = new Date(normalizedTimestamp);
+
+    if (Number.isNaN(date.getTime())) {
+        return "";
+    }
+
+    const now = new Date();
+
+    const isSameDay =
+        date.getFullYear() === now.getFullYear() &&
+        date.getMonth() === now.getMonth() &&
+        date.getDate() === now.getDate();
+
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+
+    const isYesterday =
+        date.getFullYear() === yesterday.getFullYear() &&
+        date.getMonth() === yesterday.getMonth() &&
+        date.getDate() === yesterday.getDate();
+
+    const timeText = new Intl.DateTimeFormat(undefined, {
+        hour: "numeric",
+        minute: "2-digit"
+    }).format(date);
+
+    if (isSameDay) {
+        return `Today, ${timeText}`;
+    }
+
+    if (isYesterday) {
+        return `Yesterday, ${timeText}`;
+    }
+
+    const dateOptions = {
+        month: "short",
+        day: "numeric"
+    };
+
+    if (date.getFullYear() !== now.getFullYear()) {
+        dateOptions.year = "numeric";
+    }
+
+    const dateText = new Intl.DateTimeFormat(undefined, dateOptions).format(date);
+
+    return `${dateText}, ${timeText}`;
+}
+
+
+function mapSessionsFromAPI(apiSessions) {
+
+    return apiSessions.map(session => ({
+        id: session.session_id,
+        title: session.title,
+        created_at: session.created_at,
+        updated_at: session.updated_at
+    }));
+}
+
+
+async function refreshSessionsFromAPI() {
+
+    const data = await apiRequest("/sessions");
+
+    sessions = mapSessionsFromAPI(data.sessions);
+
+    renderSessionList();
+
+    return sessions;
+}
+
+
+// ======================================
+// LOAD SESSIONS FROM SQLITE
+// ======================================
+
+async function loadSessionsFromAPI() {
+
+    try {
+
+        await refreshSessionsFromAPI();
+
+        // Restore previously selected session
+
+        const savedSessionId = localStorage.getItem(
+            "gemini_active_session"
+        );
+
+        const savedSessionExists = sessions.some(
+            session => session.id === savedSessionId
+        );
+
+        if (savedSessionExists) {
+
+            currentSessionId = savedSessionId;
+
+        } else if (sessions.length > 0) {
+
+            currentSessionId = sessions[0].id;
+
+        } else {
+
+            currentSessionId = null;
+
+        }
+
+        return true;
+
+    } catch (error) {
+
+        console.error(
+            "Failed to load saved sessions:",
+            error
+        );
+
+        showError(
+            "Unable to load saved conversations."
+        );
+
+        return false;
+    }
+}
+
+
 // ======================================
 // CREATE NEW SESSION
 // ======================================
@@ -135,13 +249,13 @@ async function createNewSession() {
 
         currentSessionId = data.session_id;
 
-        sessions.push({
-            id: currentSessionId,
-            title: "New Conversation"
-        });
+        // Retrieve the newly created session with its SQLite timestamps.
+        await refreshSessionsFromAPI();
 
         saveSessions();
+
         renderSessionList();
+
         clearChat();
 
     } catch (error) {
@@ -161,21 +275,101 @@ function renderSessionList() {
 
     sessions.forEach(session => {
 
+        // Create session row
+
+        const sessionRow = document.createElement("div");
+
+        sessionRow.className = "session-item-row";
+
+        if (session.id === currentSessionId) {
+
+            sessionRow.classList.add("active");
+
+        }
+
+        // Create clickable session content
+
         const sessionElement = document.createElement("div");
 
         sessionElement.className = "session-item";
 
-        if (session.id === currentSessionId) {
-            sessionElement.classList.add("active");
-        }
+        sessionElement.tabIndex = 0;
+        sessionElement.setAttribute("role", "button");
 
-        sessionElement.textContent = session.title;
+        sessionElement.setAttribute(
+            "aria-label",
+            `Open conversation: ${session.title}. Last updated: ${formatSessionTimestamp(session.updated_at)}`
+        );
+
+        // Conversation title
+        const titleElement = document.createElement("div");
+
+        titleElement.className = "session-title";
+        titleElement.textContent = session.title || "New Conversation";
+
+        // Last updated timestamp
+        const timestampElement = document.createElement("div");
+
+        timestampElement.className = "session-timestamp";
+        timestampElement.textContent = formatSessionTimestamp(session.updated_at);
+
+        sessionElement.appendChild(titleElement);
+        sessionElement.appendChild(timestampElement);
 
         sessionElement.addEventListener("click", () => {
+
             switchSession(session.id);
+
         });
 
-        sessionList.appendChild(sessionElement);
+        sessionElement.addEventListener("keydown", event => {
+
+            if (
+                event.key === "Enter" ||
+                event.key === " "
+            ) {
+
+                event.preventDefault();
+
+                switchSession(session.id);
+
+            }
+
+        });
+
+        // Create delete button
+
+        const deleteButton = document.createElement("button");
+
+        deleteButton.className = "delete-session-btn";
+
+        deleteButton.textContent = "×";
+
+        deleteButton.type = "button";
+
+        deleteButton.title = "Delete conversation";
+
+        deleteButton.setAttribute(
+            "aria-label",
+            `Delete conversation: ${session.title}`
+        );
+
+        deleteButton.addEventListener("click", event => {
+
+            event.stopPropagation();
+
+            deleteSession(session.id);
+
+        });
+
+        // Add elements to row
+
+        sessionRow.appendChild(sessionElement);
+
+        sessionRow.appendChild(deleteButton);
+
+        sessionList.appendChild(sessionRow);
+
     });
 }
 
@@ -186,12 +380,124 @@ function renderSessionList() {
 
 async function switchSession(sessionId) {
 
+    if (sessionId === currentSessionId) {
+        return;
+    }
+
     currentSessionId = sessionId;
 
     saveSessions();
+
     renderSessionList();
 
     await loadConversationHistory(sessionId);
+}
+
+
+// ======================================
+// DELETE SAVED SESSION
+// ======================================
+
+async function deleteSession(sessionId) {
+
+    const session = sessions.find(
+        item => item.id === sessionId
+    );
+
+    if (!session) {
+        return;
+    }
+
+    // Ask for confirmation
+
+    const confirmed = window.confirm(
+        `Are you sure you want to delete "${session.title}"?\n\nThis will permanently delete the conversation.`
+    );
+
+    if (!confirmed) {
+        return;
+    }
+
+    try {
+
+        // Delete session from SQLite
+
+        await apiRequest(
+            `/sessions/${sessionId}`,
+            {
+                method: "DELETE"
+            }
+        );
+
+        console.log(
+            "Session deleted successfully:",
+            sessionId
+        );
+
+        // Remove session from frontend state
+
+        sessions = sessions.filter(
+            item => item.id !== sessionId
+        );
+
+        // Check whether the deleted session was active
+
+        if (currentSessionId === sessionId) {
+
+            if (sessions.length > 0) {
+
+                // Select the most recently updated remaining session
+
+                currentSessionId = sessions[0].id;
+
+                saveSessions();
+
+                renderSessionList();
+
+                await loadConversationHistory(
+                    currentSessionId
+                );
+
+            } else {
+
+                // No sessions remain
+
+                currentSessionId = null;
+
+                saveSessions();
+
+                renderSessionList();
+
+                clearChat();
+
+                // Create a fresh conversation
+
+                await createNewSession();
+
+            }
+
+        } else {
+
+            // Deleted session was not active
+
+            saveSessions();
+
+            renderSessionList();
+
+        }
+
+    } catch (error) {
+
+        console.error(
+            "Failed to delete session:",
+            error
+        );
+
+        showError(
+            `Unable to delete conversation: ${error.message}`
+        );
+
+    }
 }
 
 
@@ -248,6 +554,7 @@ function clearChat() {
         "Ask me anything. I'm here to help you learn, explore and solve problems.";
 
     welcome.appendChild(heading);
+
     welcome.appendChild(paragraph);
 
     chatMessages.appendChild(welcome);
@@ -279,7 +586,9 @@ function addMessage(message, type) {
     const welcome = document.getElementById("welcome-screen");
 
     if (welcome) {
+
         welcome.remove();
+
     }
 
     chatMessages.appendChild(messageElement);
@@ -305,12 +614,18 @@ function showError(message) {
 async function sendMessage(message) {
 
     if (!currentSessionId) {
+
         await createNewSession();
+
     }
 
     if (!currentSessionId) {
+
         return;
+
     }
+
+    const sessionId = currentSessionId;
 
     addMessage(message, "user");
 
@@ -320,6 +635,7 @@ async function sendMessage(message) {
     const loadingElement = document.createElement("div");
 
     loadingElement.className = "loading-message";
+
     loadingElement.textContent = "Gemini is thinking...";
 
     chatMessages.appendChild(loadingElement);
@@ -331,8 +647,10 @@ async function sendMessage(message) {
             {
                 method: "POST",
                 body: JSON.stringify({
-                    session_id: currentSessionId,
+
+                    session_id: sessionId,
                     message: message
+
                 })
             }
         );
@@ -341,21 +659,11 @@ async function sendMessage(message) {
 
         addMessage(data.message, "bot");
 
-        const currentSession = sessions.find(
-            session => session.id === currentSessionId
-        );
+        // Refresh sessions from SQLite
 
-        if (
-            currentSession &&
-            currentSession.title === "New Conversation"
-        ) {
-
-            currentSession.title = message.substring(0, 25);
-
-        }
+        await refreshSessionsFromAPI();
 
         saveSessions();
-        renderSessionList();
 
         console.log("Token usage:", data.usage);
 
@@ -370,6 +678,7 @@ async function sendMessage(message) {
         sendButton.disabled = false;
         messageInput.disabled = false;
         messageInput.focus();
+
     }
 }
 
@@ -385,13 +694,41 @@ chatForm.addEventListener("submit", async (event) => {
     const message = messageInput.value.trim();
 
     if (!message) {
+
         return;
+
     }
 
     messageInput.value = "";
+
     messageInput.style.height = "auto";
 
     await sendMessage(message);
+
+});
+
+
+// ======================================
+// ENTER KEY SUBMISSION
+// ======================================
+
+messageInput.addEventListener("keydown", (event) => {
+
+    if (
+        event.key === "Enter" &&
+        !event.shiftKey
+    ) {
+
+        event.preventDefault();
+
+        if (!sendButton.disabled) {
+
+            chatForm.requestSubmit();
+
+        }
+
+    }
+
 });
 
 
@@ -402,6 +739,7 @@ chatForm.addEventListener("submit", async (event) => {
 newChatButton.addEventListener("click", () => {
 
     createNewSession();
+
 });
 
 
@@ -415,6 +753,7 @@ messageInput.addEventListener("input", () => {
 
     messageInput.style.height =
         `${messageInput.scrollHeight}px`;
+
 });
 
 
@@ -426,26 +765,30 @@ async function initializeApp() {
 
     await checkAPIStatus();
 
-    loadSessions();
+    const loaded = await loadSessionsFromAPI();
+
+    if (!loaded) {
+
+        return;
+
+    }
 
     renderSessionList();
 
     if (currentSessionId) {
 
-        const existingSession = sessions.find(
-            session => session.id === currentSessionId
-        );
+        await loadConversationHistory(currentSessionId);
 
-        if (existingSession) {
+    } else {
 
-            await loadConversationHistory(currentSessionId);
+        await createNewSession();
 
-            return;
-        }
     }
-
-    await createNewSession();
 }
 
+
+// ======================================
+// START APPLICATION
+// ======================================
 
 initializeApp();

@@ -74,6 +74,28 @@ class SessionRepository:
         finally:
             connection.close()
 
+
+
+    def update_session_activity(self, session_id: str):
+        """Update the last-activity timestamp for a conversation."""
+
+        connection = get_connection()
+
+        try:
+            connection.execute(
+                """
+                UPDATE sessions
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE session_id = ?
+                """,
+                (session_id,)
+            )
+
+            connection.commit()
+
+        finally:
+            connection.close()
+
     def delete_session(self, session_id: str):
         connection = get_connection()
 
