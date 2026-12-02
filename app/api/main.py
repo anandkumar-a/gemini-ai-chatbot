@@ -169,6 +169,27 @@ def chat(chat_request: ChatRequest, http_request: Request):
         )
 
 
+# Get conversation history
+@app.get("/sessions/{session_id}/history")
+def get_session_history(session_id: str, request: Request):
+
+    sessions = request.app.state.sessions
+
+    if session_id not in sessions:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation session not found."
+        )
+
+    conversation = sessions[session_id]
+
+    return {
+        "status": "success",
+        "session_id": session_id,
+        "history": conversation.get_history()
+    }
+
+
 # Get session token usage
 @app.get("/sessions/{session_id}/usage")
 def get_session_usage(session_id: str, request: Request):

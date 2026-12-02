@@ -199,3 +199,31 @@ def test_session_isolation(client):
 
     assert first_usage["request_count"] == 1
     assert second_usage["request_count"] == 1
+
+
+def test_session_history(client):
+
+    session_response = client.post("/sessions")
+    session_id = session_response.json()["session_id"]
+
+    client.post(
+        "/chat",
+        json={
+            "session_id": session_id,
+            "message": "My name is Alex"
+        }
+    )
+
+    response = client.get(
+        f"/sessions/{session_id}/history"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["status"] == "success"
+    assert len(data["history"]) == 2
+    assert data["history"][0]["role"] == "user"
+    assert data["history"][0]["content"] == "My name is Alex"
+    assert data["history"][1]["role"] == "assistant"

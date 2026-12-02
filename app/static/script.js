@@ -1,6 +1,6 @@
 
 // ======================================
-// 1. DOM ELEMENTS
+// DOM ELEMENTS
 // ======================================
 
 const chatForm = document.getElementById("chat-form");
@@ -8,25 +8,66 @@ const messageInput = document.getElementById("message-input");
 const sendButton = document.getElementById("send-btn");
 
 const chatMessages = document.getElementById("chat-messages");
-
 const newChatButton = document.getElementById("new-chat-btn");
 const sessionList = document.getElementById("session-list");
 const apiStatus = document.getElementById("api-status");
 
 
 // ======================================
-// 2. APPLICATION STATE
+// APPLICATION STATE
 // ======================================
 
 let currentSessionId = null;
 let sessions = [];
-let isSending = false;
 
 const API_BASE_URL = "";
 
 
 // ======================================
-// 3. API REQUEST HELPER
+// LOCAL STORAGE
+// ======================================
+
+function saveSessions() {
+
+    localStorage.setItem(
+        "gemini_sessions",
+        JSON.stringify(sessions)
+    );
+
+    localStorage.setItem(
+        "gemini_active_session",
+        currentSessionId || ""
+    );
+}
+
+
+function loadSessions() {
+
+    try {
+
+        sessions = JSON.parse(
+            localStorage.getItem("gemini_sessions") || "[]"
+        );
+
+        if (!Array.isArray(sessions)) {
+            sessions = [];
+        }
+
+    } catch (error) {
+
+        sessions = [];
+
+    }
+
+    currentSessionId = localStorage.getItem(
+        "gemini_active_session"
+    );
+
+}
+
+
+// ======================================
+// API REQUEST HELPER
 // ======================================
 
 async function apiRequest(endpoint, options = {}) {
@@ -42,30 +83,11 @@ async function apiRequest(endpoint, options = {}) {
         }
     );
 
-    const contentType =
-        response.headers.get("content-type") || "";
-
-    let data;
-
-    if (contentType.includes("application/json")) {
-
-        data = await response.json();
-
-    } else {
-
-        data = await response.text();
-
-    }
+    const data = await response.json();
 
     if (!response.ok) {
-
-        const errorMessage =
-            typeof data === "object"
-                ? data.detail || data.message
-                : data;
-
         throw new Error(
-            errorMessage || `Request failed: ${response.status}`
+            data.detail || "Something went wrong."
         );
     }
 
@@ -74,7 +96,7 @@ async function apiRequest(endpoint, options = {}) {
 
 
 // ======================================
-// 4. CHECK API STATUS
+// API STATUS
 // ======================================
 
 async function checkAPIStatus() {
@@ -84,20 +106,20 @@ async function checkAPIStatus() {
         await apiRequest("/health");
 
         apiStatus.textContent = "API Connected";
-        apiStatus.style.color = "#16a34a";
+        apiStatus.style.color = "green";
 
     } catch (error) {
 
         apiStatus.textContent = "API Disconnected";
-        apiStatus.style.color = "#dc2626";
+        apiStatus.style.color = "red";
 
-        console.error("API health check failed:", error);
+        console.error(error);
     }
 }
 
 
 // ======================================
-// 5. CREATE NEW SESSION
+// CREATE NEW SESSION
 // ======================================
 
 async function createNewSession() {
@@ -111,36 +133,26 @@ async function createNewSession() {
             }
         );
 
-        if (!data.session_id) {
-            throw new Error("Session ID was not returned by the API.");
-        }
-
         currentSessionId = data.session_id;
 
         sessions.push({
             id: currentSessionId,
-            title: "New Conversation",
-            messages: []
+            title: "New Conversation"
         });
 
+        saveSessions();
         renderSessionList();
         clearChat();
 
-        return true;
-
     } catch (error) {
 
-        console.error("Session creation failed:", error);
-
         showError(error.message);
-
-        return false;
     }
 }
 
 
 // ======================================
-// 6. RENDER SESSION LIST
+// DISPLAY SESSION LIST
 // ======================================
 
 function renderSessionList() {
@@ -149,8 +161,7 @@ function renderSessionList() {
 
     sessions.forEach(session => {
 
-        const sessionElement =
-            document.createElement("div");
+        const sessionElement = document.createElement("div");
 
         sessionElement.className = "session-item";
 
@@ -161,11 +172,7 @@ function renderSessionList() {
         sessionElement.textContent = session.title;
 
         sessionElement.addEventListener("click", () => {
-
-            if (!isSending) {
-                switchSession(session.id);
-            }
-
+            switchSession(session.id);
         });
 
         sessionList.appendChild(sessionElement);
@@ -174,35 +181,52 @@ function renderSessionList() {
 
 
 // ======================================
-// 7. SWITCH SESSION
+// SWITCH SESSION
 // ======================================
 
-function switchSession(sessionId) {
-
-    const selectedSession = sessions.find(
-        session => session.id === sessionId
-    );
-
-    if (!selectedSession) {
-        return;
-    }
+async function switchSession(sessionId) {
 
     currentSessionId = sessionId;
 
-    clearChat();
-
-    selectedSession.messages.forEach(message => {
-
-        addMessage(message.content, message.type, false);
-
-    });
-
+    saveSessions();
     renderSessionList();
+
+    await loadConversationHistory(sessionId);
 }
 
 
 // ======================================
-// 8. CLEAR CHAT DISPLAY
+// LOAD CONVERSATION HISTORY
+// ======================================
+
+async function loadConversationHistory(sessionId) {
+
+    clearChat();
+
+    try {
+
+        const data = await apiRequest(
+            `/sessions/${sessionId}/history`
+        );
+
+        data.history.forEach(message => {
+
+            const type =
+                message.role === "user" ? "user" : "bot";
+
+            addMessage(message.content, type);
+
+        });
+
+    } catch (error) {
+
+        showError(error.message);
+    }
+}
+
+
+// ======================================
+// CLEAR CHAT DISPLAY
 // ======================================
 
 function clearChat() {
@@ -216,8 +240,7 @@ function clearChat() {
 
     const heading = document.createElement("h1");
 
-    heading.textContent =
-        "Hello! How can I help you?";
+    heading.textContent = "Hello! How can I help you?";
 
     const paragraph = document.createElement("p");
 
@@ -232,13 +255,12 @@ function clearChat() {
 
 
 // ======================================
-// 9. ADD MESSAGE TO CHAT
+// DISPLAY MESSAGE
 // ======================================
 
-function addMessage(message, type, save = true) {
+function addMessage(message, type) {
 
-    const messageElement =
-        document.createElement("div");
+    const messageElement = document.createElement("div");
 
     messageElement.classList.add("message");
 
@@ -254,8 +276,7 @@ function addMessage(message, type, save = true) {
 
     messageElement.textContent = message;
 
-    const welcome =
-        document.getElementById("welcome-screen");
+    const welcome = document.getElementById("welcome-screen");
 
     if (welcome) {
         welcome.remove();
@@ -263,132 +284,52 @@ function addMessage(message, type, save = true) {
 
     chatMessages.appendChild(messageElement);
 
-    chatMessages.scrollTop =
-        chatMessages.scrollHeight;
-
-    if (save && currentSessionId) {
-
-        const session = sessions.find(
-            item => item.id === currentSessionId
-        );
-
-        if (session) {
-
-            session.messages.push({
-                type: type,
-                content: message
-            });
-
-        }
-    }
-
-    return messageElement;
+    chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
 
 // ======================================
-// 10. DISPLAY ERROR
+// DISPLAY ERROR
 // ======================================
 
 function showError(message) {
 
-    addMessage(
-        `Error: ${message}`,
-        "bot"
-    );
+    addMessage(`Error: ${message}`, "bot");
 }
 
 
 // ======================================
-// 11. LOADING INDICATOR
-// ======================================
-
-function createLoadingIndicator() {
-
-    const loadingElement =
-        document.createElement("div");
-
-    loadingElement.className = "loading-message";
-
-    loadingElement.textContent =
-        "Gemini is thinking...";
-
-    chatMessages.appendChild(loadingElement);
-
-    chatMessages.scrollTop =
-        chatMessages.scrollHeight;
-
-    return loadingElement;
-}
-
-
-// ======================================
-// 12. UPDATE SESSION TITLE
-// ======================================
-
-function updateSessionTitle(message) {
-
-    const session = sessions.find(
-        item => item.id === currentSessionId
-    );
-
-    if (
-        session &&
-        session.title === "New Conversation"
-    ) {
-
-        session.title = message.substring(0, 25);
-
-        renderSessionList();
-    }
-}
-
-
-// ======================================
-// 13. SEND MESSAGE TO FASTAPI
+// SEND MESSAGE
 // ======================================
 
 async function sendMessage(message) {
 
-    if (isSending || !message.trim()) {
+    if (!currentSessionId) {
+        await createNewSession();
+    }
+
+    if (!currentSessionId) {
         return;
     }
 
-    isSending = true;
+    addMessage(message, "user");
 
     sendButton.disabled = true;
     messageInput.disabled = true;
 
-    let loadingElement = null;
+    const loadingElement = document.createElement("div");
+
+    loadingElement.className = "loading-message";
+    loadingElement.textContent = "Gemini is thinking...";
+
+    chatMessages.appendChild(loadingElement);
 
     try {
-
-        // Create a session if one does not exist.
-
-        if (!currentSessionId) {
-
-            const created = await createNewSession();
-
-            if (!created) {
-                return;
-            }
-        }
-
-        // Display user message.
-
-        addMessage(message, "user");
-
-        // Show loading indicator.
-
-        loadingElement = createLoadingIndicator();
-
-        // Send JSON request to FastAPI.
 
         const data = await apiRequest(
             "/chat",
             {
                 method: "POST",
-
                 body: JSON.stringify({
                     session_id: currentSessionId,
                     message: message
@@ -396,70 +337,45 @@ async function sendMessage(message) {
             }
         );
 
-        // Remove loading indicator.
-
         loadingElement.remove();
-        loadingElement = null;
-
-        // Validate Gemini response.
-
-        if (
-            !data.message ||
-            typeof data.message !== "string" ||
-            !data.message.trim()
-        ) {
-
-            throw new Error(
-                "The API returned an empty message. Check the backend response."
-            );
-        }
-
-        // Display Gemini response.
 
         addMessage(data.message, "bot");
 
-        // Update conversation title.
+        const currentSession = sessions.find(
+            session => session.id === currentSessionId
+        );
 
-        updateSessionTitle(message);
+        if (
+            currentSession &&
+            currentSession.title === "New Conversation"
+        ) {
 
-        // Log token usage.
-
-        if (data.usage) {
-
-            console.log(
-                "Token usage:",
-                data.usage
-            );
+            currentSession.title = message.substring(0, 25);
 
         }
+
+        saveSessions();
+        renderSessionList();
+
+        console.log("Token usage:", data.usage);
 
     } catch (error) {
 
-        if (loadingElement) {
-            loadingElement.remove();
-        }
+        loadingElement.remove();
 
         showError(error.message);
 
-        console.error(
-            "Chat request failed:",
-            error
-        );
-
     } finally {
-
-        isSending = false;
 
         sendButton.disabled = false;
         messageInput.disabled = false;
-
         messageInput.focus();
     }
 }
 
 
 // ======================================
-// 14. FORM SUBMISSION
+// FORM SUBMISSION
 // ======================================
 
 chatForm.addEventListener("submit", async (event) => {
@@ -468,12 +384,11 @@ chatForm.addEventListener("submit", async (event) => {
 
     const message = messageInput.value.trim();
 
-    if (!message || isSending) {
+    if (!message) {
         return;
     }
 
     messageInput.value = "";
-
     messageInput.style.height = "auto";
 
     await sendMessage(message);
@@ -481,21 +396,17 @@ chatForm.addEventListener("submit", async (event) => {
 
 
 // ======================================
-// 15. NEW CHAT BUTTON
+// NEW CHAT BUTTON
 // ======================================
 
-newChatButton.addEventListener("click", async () => {
+newChatButton.addEventListener("click", () => {
 
-    if (isSending) {
-        return;
-    }
-
-    await createNewSession();
+    createNewSession();
 });
 
 
 // ======================================
-// 16. AUTO-RESIZE TEXTAREA
+// AUTO RESIZE TEXTAREA
 // ======================================
 
 messageInput.addEventListener("input", () => {
@@ -503,51 +414,38 @@ messageInput.addEventListener("input", () => {
     messageInput.style.height = "auto";
 
     messageInput.style.height =
-        `${Math.min(messageInput.scrollHeight, 150)}px`;
+        `${messageInput.scrollHeight}px`;
 });
 
 
 // ======================================
-// 17. KEYBOARD SHORTCUTS
-// ======================================
-
-// Enter       = Send message
-// Shift + Enter = New line
-
-messageInput.addEventListener("keydown", (event) => {
-
-    if (
-        event.key === "Enter" &&
-        !event.shiftKey &&
-        !event.isComposing
-    ) {
-
-        event.preventDefault();
-
-        chatForm.requestSubmit();
-    }
-});
-
-
-// ======================================
-// 18. APPLICATION INITIALIZATION
+// APPLICATION INITIALIZATION
 // ======================================
 
 async function initializeApp() {
 
-    console.log("Initializing Gemini AI Chatbot...");
-
     await checkAPIStatus();
 
+    loadSessions();
+
+    renderSessionList();
+
+    if (currentSessionId) {
+
+        const existingSession = sessions.find(
+            session => session.id === currentSessionId
+        );
+
+        if (existingSession) {
+
+            await loadConversationHistory(currentSessionId);
+
+            return;
+        }
+    }
+
     await createNewSession();
-
-    console.log("Gemini AI Chatbot initialized.");
-
 }
 
-
-// ======================================
-// 19. START APPLICATION
-// ======================================
 
 initializeApp();
