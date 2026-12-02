@@ -12,6 +12,21 @@ const newChatButton = document.getElementById("new-chat-btn");
 const sessionList = document.getElementById("session-list");
 const apiStatus = document.getElementById("api-status");
 
+// Conversation search control (created dynamically to avoid changing index.html)
+const sessionSearchInput = document.createElement("input");
+sessionSearchInput.id = "session-search";
+sessionSearchInput.type = "search";
+sessionSearchInput.placeholder = "Search conversations...";
+sessionSearchInput.setAttribute("aria-label", "Search conversations by title");
+sessionSearchInput.setAttribute("autocomplete", "off");
+
+const sessionSearchContainer = document.createElement("div");
+sessionSearchContainer.className = "session-search-container";
+sessionSearchContainer.appendChild(sessionSearchInput);
+
+// Place the search field immediately above the saved conversation list.
+sessionList.parentElement.insertBefore(sessionSearchContainer, sessionList);
+
 
 // ======================================
 // APPLICATION STATE
@@ -273,7 +288,27 @@ function renderSessionList() {
 
     sessionList.innerHTML = "";
 
-    sessions.forEach(session => {
+    const searchTerm = sessionSearchInput.value.trim().toLocaleLowerCase();
+
+    const filteredSessions = sessions.filter(session =>
+        (session.title || "New Conversation")
+            .toLocaleLowerCase()
+            .includes(searchTerm)
+    );
+
+    if (filteredSessions.length === 0) {
+
+        const emptyMessage = document.createElement("p");
+        emptyMessage.className = "session-search-empty";
+        emptyMessage.textContent = searchTerm
+            ? "No conversations found."
+            : "No conversations yet.";
+
+        sessionList.appendChild(emptyMessage);
+        return;
+    }
+
+    filteredSessions.forEach(session => {
 
         // Create session row
 
@@ -728,6 +763,17 @@ messageInput.addEventListener("keydown", (event) => {
         }
 
     }
+
+});
+
+
+// ======================================
+// SEARCH CONVERSATIONS
+// ======================================
+
+sessionSearchInput.addEventListener("input", () => {
+
+    renderSessionList();
 
 });
 

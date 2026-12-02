@@ -108,6 +108,47 @@ body {
 }
 
 
+/* Conversation search */
+
+.session-search-container {
+    margin: 0 0 14px;
+    padding: 0 2px;
+}
+
+#session-search {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 11px;
+    border: 1px solid #454957;
+    border-radius: 8px;
+    outline: none;
+    background: #222633;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 13px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+#session-search::placeholder {
+    color: #9ca3af;
+}
+
+#session-search:focus {
+    border-color: #7da5ff;
+    box-shadow: 0 0 0 2px rgba(125, 165, 255, 0.15);
+}
+
+.session-search-empty {
+    margin: 8px 5px !important;
+    color: #a1a1aa;
+    font-size: 12px;
+    font-weight: 400 !important;
+    line-height: 1.5;
+    text-transform: none !important;
+    letter-spacing: normal !important;
+}
+
+
 /* ========================================
    4. SESSION LIST
 ======================================== */
@@ -527,6 +568,11 @@ body {
 
     .sidebar-content p {
         font-size: 10px;
+    }
+
+    #session-search {
+        padding: 8px 6px;
+        font-size: 11px;
     }
 
     .session-item-row {
