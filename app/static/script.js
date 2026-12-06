@@ -1,7 +1,7 @@
 
- // ======================================
- // DOM ELEMENTS
- // ======================================
+// ======================================
+// DOM ELEMENTS
+// ======================================
 
 const chatForm = document.getElementById("chat-form");
 const messageInput = document.getElementById("message-input");
@@ -12,20 +12,91 @@ const newChatButton = document.getElementById("new-chat-btn");
 const sessionList = document.getElementById("session-list");
 const apiStatus = document.getElementById("api-status");
 
-// Conversation search control (created dynamically to avoid changing index.html)
+
+// ======================================
+// CONVERSATION SEARCH
+// ======================================
+
 const sessionSearchInput = document.createElement("input");
+
 sessionSearchInput.id = "session-search";
 sessionSearchInput.type = "search";
 sessionSearchInput.placeholder = "Search conversations...";
-sessionSearchInput.setAttribute("aria-label", "Search conversations by title");
+sessionSearchInput.setAttribute(
+    "aria-label",
+    "Search conversations by title"
+);
 sessionSearchInput.setAttribute("autocomplete", "off");
 
 const sessionSearchContainer = document.createElement("div");
 sessionSearchContainer.className = "session-search-container";
 sessionSearchContainer.appendChild(sessionSearchInput);
 
-// Place the search field immediately above the saved conversation list.
-sessionList.parentElement.insertBefore(sessionSearchContainer, sessionList);
+// Place search above the active conversation list.
+sessionList.parentElement.insertBefore(
+    sessionSearchContainer,
+    sessionList
+);
+
+
+// ======================================
+// ARCHIVED CONVERSATIONS SECTION
+// ======================================
+
+const archivedSection = document.createElement("div");
+archivedSection.className = "archived-section";
+
+const archivedToggle = document.createElement("button");
+archivedToggle.type = "button";
+archivedToggle.className = "archived-toggle";
+archivedToggle.setAttribute("aria-expanded", "true");
+
+const archivedToggleLabel = document.createElement("span");
+archivedToggleLabel.className = "archived-toggle-label";
+archivedToggleLabel.textContent = "Archived Conversations";
+
+const archivedCount = document.createElement("span");
+archivedCount.className = "archived-count";
+archivedCount.textContent = "0";
+
+const archivedChevron = document.createElement("span");
+archivedChevron.className = "archived-chevron";
+archivedChevron.textContent = "⌄";
+archivedChevron.setAttribute("aria-hidden", "true");
+
+archivedToggle.appendChild(archivedToggleLabel);
+archivedToggle.appendChild(archivedCount);
+archivedToggle.appendChild(archivedChevron);
+
+const archivedSessionList = document.createElement("div");
+archivedSessionList.id = "archived-session-list";
+archivedSessionList.className = "archived-session-list";
+
+archivedSection.appendChild(archivedToggle);
+archivedSection.appendChild(archivedSessionList);
+
+// Place archived conversations below the active conversation list.
+sessionList.parentElement.insertBefore(
+    archivedSection,
+    sessionList.nextSibling
+);
+
+archivedToggle.addEventListener("click", () => {
+
+    const isExpanded =
+        archivedToggle.getAttribute("aria-expanded") === "true";
+
+    archivedToggle.setAttribute(
+        "aria-expanded",
+        String(!isExpanded)
+    );
+
+    archivedSessionList.classList.toggle(
+        "collapsed",
+        isExpanded
+    );
+
+});
 
 
 // ======================================
@@ -33,7 +104,9 @@ sessionList.parentElement.insertBefore(sessionSearchContainer, sessionList);
 // ======================================
 
 let currentSessionId = null;
+
 let sessions = [];
+let archivedSessions = [];
 
 const API_BASE_URL = "";
 
@@ -48,6 +121,7 @@ function saveSessions() {
         "gemini_active_session",
         currentSessionId || ""
     );
+
 }
 
 
@@ -79,6 +153,7 @@ async function apiRequest(endpoint, options = {}) {
     }
 
     return data;
+
 }
 
 
@@ -101,9 +176,10 @@ async function checkAPIStatus() {
         apiStatus.style.color = "red";
 
         console.error(error);
-    }
-}
 
+    }
+
+}
 
 
 // ======================================
@@ -120,7 +196,10 @@ function formatSessionTimestamp(timestamp) {
     let normalizedTimestamp = String(timestamp).trim();
 
     if (!/[zZ]|[+-]\d{2}:\d{2}$/.test(normalizedTimestamp)) {
-        normalizedTimestamp = normalizedTimestamp.replace(" ", "T") + "Z";
+
+        normalizedTimestamp =
+            normalizedTimestamp.replace(" ", "T") + "Z";
+
     }
 
     const date = new Date(normalizedTimestamp);
@@ -166,32 +245,74 @@ function formatSessionTimestamp(timestamp) {
         dateOptions.year = "numeric";
     }
 
-    const dateText = new Intl.DateTimeFormat(undefined, dateOptions).format(date);
+    const dateText = new Intl.DateTimeFormat(
+        undefined,
+        dateOptions
+    ).format(date);
 
     return `${dateText}, ${timeText}`;
+
 }
 
+
+// ======================================
+// MAP API SESSIONS
+// ======================================
 
 function mapSessionsFromAPI(apiSessions) {
 
     return apiSessions.map(session => ({
+
         id: session.session_id,
         title: session.title,
         created_at: session.created_at,
-        updated_at: session.updated_at
+        updated_at: session.updated_at,
+        pinned: Boolean(session.pinned),
+        archived: Boolean(session.archived)
+
     }));
+
 }
 
 
+// ======================================
+// FIND SESSION IN EITHER LIST
+// ======================================
+
+function findSession(sessionId) {
+
+    return (
+        sessions.find(session => session.id === sessionId) ||
+        archivedSessions.find(session => session.id === sessionId)
+    );
+
+}
+
+
+// ======================================
+// REFRESH ACTIVE AND ARCHIVED SESSIONS
+// ======================================
+
 async function refreshSessionsFromAPI() {
 
-    const data = await apiRequest("/sessions");
+    const [activeData, archivedData] = await Promise.all([
 
-    sessions = mapSessionsFromAPI(data.sessions);
+        apiRequest("/sessions"),
+
+        apiRequest("/sessions/archived")
+
+    ]);
+
+    sessions = mapSessionsFromAPI(activeData.sessions || []);
+
+    archivedSessions = mapSessionsFromAPI(
+        archivedData.sessions || []
+    );
 
     renderSessionList();
 
     return sessions;
+
 }
 
 
@@ -204,8 +325,6 @@ async function loadSessionsFromAPI() {
     try {
 
         await refreshSessionsFromAPI();
-
-        // Restore previously selected session
 
         const savedSessionId = localStorage.getItem(
             "gemini_active_session"
@@ -229,6 +348,8 @@ async function loadSessionsFromAPI() {
 
         }
 
+        saveSessions();
+
         return true;
 
     } catch (error) {
@@ -243,7 +364,9 @@ async function loadSessionsFromAPI() {
         );
 
         return false;
+
     }
+
 }
 
 
@@ -264,148 +387,532 @@ async function createNewSession() {
 
         currentSessionId = data.session_id;
 
-        // Retrieve the newly created session with its SQLite timestamps.
         await refreshSessionsFromAPI();
 
         saveSessions();
-
-        renderSessionList();
 
         clearChat();
 
     } catch (error) {
 
         showError(error.message);
+
     }
+
 }
 
 
 // ======================================
-// DISPLAY SESSION LIST
+// CLOSE SESSION MENUS
+// ======================================
+
+function closeSessionMenus(exceptMenu = null) {
+
+    document.querySelectorAll(
+        ".session-actions-menu.open"
+    ).forEach(menu => {
+
+        if (menu !== exceptMenu) {
+
+            menu.classList.remove("open");
+
+            const wrapper = menu.parentElement;
+
+            const trigger = wrapper
+                ? wrapper.querySelector(".session-actions-trigger")
+                : null;
+
+            if (trigger) {
+                trigger.setAttribute("aria-expanded", "false");
+            }
+
+        }
+
+    });
+
+}
+
+
+// ======================================
+// CREATE MENU ITEM
+// ======================================
+
+function createSessionMenuItem(label, action, options = {}) {
+
+    const item = document.createElement("button");
+
+    item.type = "button";
+    item.className = "session-menu-item";
+
+    if (options.danger) {
+        item.classList.add("danger");
+    }
+
+    item.textContent = label;
+
+    item.addEventListener("click", event => {
+
+        event.stopPropagation();
+
+        closeSessionMenus();
+
+        action();
+
+    });
+
+    return item;
+
+}
+
+
+// ======================================
+// CREATE SESSION ROW
+// ======================================
+
+function createSessionRow(session, isArchived = false) {
+
+    const sessionRow = document.createElement("div");
+
+    sessionRow.className = "session-item-row";
+
+    if (!isArchived && session.id === currentSessionId) {
+        sessionRow.classList.add("active");
+    }
+
+
+    // Conversation title area
+
+    const sessionElement = document.createElement("div");
+
+    sessionElement.className = "session-item";
+    sessionElement.tabIndex = 0;
+    sessionElement.setAttribute("role", "button");
+
+    const title = session.title || "New Conversation";
+
+    sessionElement.setAttribute(
+        "aria-label",
+        `Open conversation: ${title}. Last updated: ${formatSessionTimestamp(session.updated_at)}`
+    );
+
+
+    // Title line
+
+    const titleLine = document.createElement("div");
+    titleLine.className = "session-title-line";
+
+    const titleElement = document.createElement("div");
+
+    titleElement.className = "session-title";
+    titleElement.textContent = title;
+
+    titleLine.appendChild(titleElement);
+
+
+    // Pinned indicator
+
+    if (session.pinned) {
+
+        const pinnedIndicator = document.createElement("span");
+
+        pinnedIndicator.className = "session-pinned-indicator";
+        pinnedIndicator.textContent = "●";
+        pinnedIndicator.title = "Pinned conversation";
+        pinnedIndicator.setAttribute("aria-label", "Pinned");
+
+        titleLine.appendChild(pinnedIndicator);
+
+    }
+
+
+    // Timestamp
+
+    const timestampElement = document.createElement("div");
+
+    timestampElement.className = "session-timestamp";
+
+    timestampElement.textContent = formatSessionTimestamp(
+        session.updated_at
+    );
+
+    sessionElement.appendChild(titleLine);
+    sessionElement.appendChild(timestampElement);
+
+
+    // Open conversation
+
+    sessionElement.addEventListener("click", () => {
+
+        if (isArchived) {
+            return;
+        }
+
+        closeSessionMenus();
+
+        switchSession(session.id);
+
+    });
+
+    sessionElement.addEventListener("keydown", event => {
+
+        if (event.key === "Enter" || event.key === " ") {
+
+            event.preventDefault();
+
+            if (isArchived) {
+                return;
+            }
+
+            closeSessionMenus();
+
+            switchSession(session.id);
+
+        }
+
+    });
+
+
+    // Three-dot action menu
+
+    const menuWrapper = document.createElement("div");
+
+    menuWrapper.className = "session-actions";
+
+    const menuTrigger = document.createElement("button");
+
+    menuTrigger.type = "button";
+    menuTrigger.className = "session-actions-trigger";
+    menuTrigger.textContent = "⋮";
+    menuTrigger.title = "Conversation options";
+
+    menuTrigger.setAttribute(
+        "aria-label",
+        `Options for ${title}`
+    );
+
+    menuTrigger.setAttribute("aria-haspopup", "true");
+    menuTrigger.setAttribute("aria-expanded", "false");
+
+
+    const menu = document.createElement("div");
+
+    menu.className = "session-actions-menu";
+
+
+    // Rename
+
+    const renameItem = createSessionMenuItem(
+        "Rename",
+        () => renameSession(session.id)
+    );
+
+
+    // Pin / Unpin
+
+    const pinItem = createSessionMenuItem(
+        session.pinned
+            ? "Unpin conversation"
+            : "Pin conversation",
+        () => toggleSessionPin(session.id, !session.pinned)
+    );
+
+
+    // Archive / Unarchive
+
+    const archiveItem = createSessionMenuItem(
+        isArchived
+            ? "Restore conversation"
+            : "Archive conversation",
+        () => {
+
+            if (isArchived) {
+
+                unarchiveSession(session.id);
+
+            } else {
+
+                archiveSession(session.id);
+
+            }
+
+        }
+    );
+
+
+    // Export
+
+    const exportItem = createSessionMenuItem(
+        "Export as .txt",
+        () => exportConversation(session.id)
+    );
+
+
+    // Separator
+
+    const separator = document.createElement("div");
+
+    separator.className = "session-menu-separator";
+
+
+    // Delete
+
+    const deleteItem = createSessionMenuItem(
+        "Delete conversation",
+        () => deleteSession(session.id, isArchived),
+        { danger: true }
+    );
+
+
+    // Menu order
+
+    menu.appendChild(renameItem);
+    menu.appendChild(pinItem);
+    menu.appendChild(archiveItem);
+    menu.appendChild(exportItem);
+    menu.appendChild(separator);
+    menu.appendChild(deleteItem);
+
+
+    // Toggle menu
+
+    menuTrigger.addEventListener("click", event => {
+
+        event.stopPropagation();
+
+        const shouldOpen = !menu.classList.contains("open");
+
+        closeSessionMenus();
+
+        if (shouldOpen) {
+
+            menu.classList.add("open");
+
+            menuTrigger.setAttribute("aria-expanded", "true");
+
+        } else {
+
+            menuTrigger.setAttribute("aria-expanded", "false");
+
+        }
+
+    });
+
+    menu.addEventListener("click", event => {
+        event.stopPropagation();
+    });
+
+
+    menuWrapper.appendChild(menuTrigger);
+    menuWrapper.appendChild(menu);
+
+    sessionRow.appendChild(sessionElement);
+    sessionRow.appendChild(menuWrapper);
+
+    return sessionRow;
+
+}
+
+
+// ======================================
+// DISPLAY ACTIVE SESSION LIST
 // ======================================
 
 function renderSessionList() {
 
     sessionList.innerHTML = "";
 
-    const searchTerm = sessionSearchInput.value.trim().toLocaleLowerCase();
+    const searchTerm = sessionSearchInput.value
+        .trim()
+        .toLocaleLowerCase();
 
     const filteredSessions = sessions.filter(session =>
+
         (session.title || "New Conversation")
             .toLocaleLowerCase()
             .includes(searchTerm)
+
     );
+
 
     if (filteredSessions.length === 0) {
 
         const emptyMessage = document.createElement("p");
+
         emptyMessage.className = "session-search-empty";
+
         emptyMessage.textContent = searchTerm
-            ? "No conversations found."
+            ? "No active conversations found."
             : "No conversations yet.";
 
         sessionList.appendChild(emptyMessage);
+
+    } else {
+
+        filteredSessions.forEach(session => {
+
+            sessionList.appendChild(
+                createSessionRow(session, false)
+            );
+
+        });
+
+    }
+
+    renderArchivedSessionList();
+
+}
+
+
+// ======================================
+// DISPLAY ARCHIVED SESSION LIST
+// ======================================
+
+function renderArchivedSessionList() {
+
+    archivedSessionList.innerHTML = "";
+
+    const searchTerm = sessionSearchInput.value
+        .trim()
+        .toLocaleLowerCase();
+
+    const filteredArchivedSessions = archivedSessions.filter(session =>
+
+        (session.title || "New Conversation")
+            .toLocaleLowerCase()
+            .includes(searchTerm)
+
+    );
+
+
+    // Update archived count
+
+    archivedCount.textContent = archivedSessions.length;
+
+
+    if (filteredArchivedSessions.length === 0) {
+
+        const emptyMessage = document.createElement("p");
+
+        emptyMessage.className = "archived-empty-message";
+
+        emptyMessage.textContent = searchTerm
+            ? "No matching archived conversations."
+            : "No archived conversations.";
+
+        archivedSessionList.appendChild(emptyMessage);
+
+    } else {
+
+        filteredArchivedSessions.forEach(session => {
+
+            archivedSessionList.appendChild(
+                createSessionRow(session, true)
+            );
+
+        });
+
+    }
+
+}
+
+
+// ======================================
+// GLOBAL MENU EVENTS
+// ======================================
+
+document.addEventListener("click", () => {
+
+    closeSessionMenus();
+
+});
+
+document.addEventListener("keydown", event => {
+
+    if (event.key === "Escape") {
+        closeSessionMenus();
+    }
+
+});
+
+
+// ======================================
+// RENAME CONVERSATION
+// ======================================
+
+async function renameSession(sessionId) {
+
+    const session = findSession(sessionId);
+
+    if (!session) {
+
+        showError("Conversation not found.");
+
+        return;
+
+    }
+
+    const currentTitle = session.title || "New Conversation";
+
+    const enteredTitle = window.prompt(
+        "Enter a new conversation title:",
+        currentTitle
+    );
+
+    if (enteredTitle === null) {
         return;
     }
 
-    filteredSessions.forEach(session => {
+    const newTitle = enteredTitle.trim();
 
-        // Create session row
+    if (!newTitle) {
 
-        const sessionRow = document.createElement("div");
+        window.alert("Conversation title cannot be empty.");
 
-        sessionRow.className = "session-item-row";
+        return;
 
-        if (session.id === currentSessionId) {
+    }
 
-            sessionRow.classList.add("active");
+    if (newTitle.length > 80) {
 
-        }
-
-        // Create clickable session content
-
-        const sessionElement = document.createElement("div");
-
-        sessionElement.className = "session-item";
-
-        sessionElement.tabIndex = 0;
-        sessionElement.setAttribute("role", "button");
-
-        sessionElement.setAttribute(
-            "aria-label",
-            `Open conversation: ${session.title}. Last updated: ${formatSessionTimestamp(session.updated_at)}`
+        window.alert(
+            "Please keep the title within 80 characters."
         );
 
-        // Conversation title
-        const titleElement = document.createElement("div");
+        return;
 
-        titleElement.className = "session-title";
-        titleElement.textContent = session.title || "New Conversation";
+    }
 
-        // Last updated timestamp
-        const timestampElement = document.createElement("div");
+    if (newTitle === currentTitle) {
+        return;
+    }
 
-        timestampElement.className = "session-timestamp";
-        timestampElement.textContent = formatSessionTimestamp(session.updated_at);
+    try {
 
-        sessionElement.appendChild(titleElement);
-        sessionElement.appendChild(timestampElement);
-
-        sessionElement.addEventListener("click", () => {
-
-            switchSession(session.id);
-
-        });
-
-        sessionElement.addEventListener("keydown", event => {
-
-            if (
-                event.key === "Enter" ||
-                event.key === " "
-            ) {
-
-                event.preventDefault();
-
-                switchSession(session.id);
-
+        await apiRequest(
+            `/sessions/${sessionId}/rename`,
+            {
+                method: "PATCH",
+                body: JSON.stringify({
+                    title: newTitle
+                })
             }
-
-        });
-
-        // Create delete button
-
-        const deleteButton = document.createElement("button");
-
-        deleteButton.className = "delete-session-btn";
-
-        deleteButton.textContent = "×";
-
-        deleteButton.type = "button";
-
-        deleteButton.title = "Delete conversation";
-
-        deleteButton.setAttribute(
-            "aria-label",
-            `Delete conversation: ${session.title}`
         );
 
-        deleteButton.addEventListener("click", event => {
+        await refreshSessionsFromAPI();
 
-            event.stopPropagation();
+    } catch (error) {
 
-            deleteSession(session.id);
+        console.error(
+            "Failed to rename conversation:",
+            error
+        );
 
-        });
+        showError(
+            `Unable to rename conversation: ${error.message}`
+        );
 
-        // Add elements to row
+    }
 
-        sessionRow.appendChild(sessionElement);
-
-        sessionRow.appendChild(deleteButton);
-
-        sessionList.appendChild(sessionRow);
-
-    });
 }
 
 
@@ -419,6 +926,15 @@ async function switchSession(sessionId) {
         return;
     }
 
+    const sessionExists = sessions.some(
+        session => session.id === sessionId
+    );
+
+    if (!sessionExists) {
+        showError("This conversation is not available.");
+        return;
+    }
+
     currentSessionId = sessionId;
 
     saveSessions();
@@ -426,6 +942,244 @@ async function switchSession(sessionId) {
     renderSessionList();
 
     await loadConversationHistory(sessionId);
+
+}
+
+
+// ======================================
+// ARCHIVE CONVERSATION
+// ======================================
+
+async function archiveSession(sessionId) {
+
+    const session = sessions.find(
+        item => item.id === sessionId
+    );
+
+    if (!session) {
+        showError("Active conversation not found.");
+        return;
+    }
+
+    try {
+
+        await apiRequest(
+            `/sessions/${sessionId}/archive`,
+            {
+                method: "PATCH",
+                body: JSON.stringify({
+                    archived: true
+                })
+            }
+        );
+
+        const wasCurrentSession = currentSessionId === sessionId;
+
+        await refreshSessionsFromAPI();
+
+        if (wasCurrentSession) {
+
+            if (sessions.length > 0) {
+
+                currentSessionId = sessions[0].id;
+
+                saveSessions();
+
+                renderSessionList();
+
+                await loadConversationHistory(currentSessionId);
+
+            } else {
+
+                currentSessionId = null;
+
+                saveSessions();
+
+                clearChat();
+
+                await createNewSession();
+
+            }
+
+        }
+
+        console.log("Conversation archived:", sessionId);
+
+    } catch (error) {
+
+        console.error(
+            "Failed to archive conversation:",
+            error
+        );
+
+        showError(
+            `Unable to archive conversation: ${error.message}`
+        );
+
+    }
+
+}
+
+
+// ======================================
+// UNARCHIVE / RESTORE CONVERSATION
+// ======================================
+
+async function unarchiveSession(sessionId) {
+
+    const session = archivedSessions.find(
+        item => item.id === sessionId
+    );
+
+    if (!session) {
+        showError("Archived conversation not found.");
+        return;
+    }
+
+    try {
+
+        await apiRequest(
+            `/sessions/${sessionId}/archive`,
+            {
+                method: "PATCH",
+                body: JSON.stringify({
+                    archived: false
+                })
+            }
+        );
+
+        await refreshSessionsFromAPI();
+
+        console.log("Conversation restored:", sessionId);
+
+    } catch (error) {
+
+        console.error(
+            "Failed to restore conversation:",
+            error
+        );
+
+        showError(
+            `Unable to restore conversation: ${error.message}`
+        );
+
+    }
+
+}
+
+
+// ======================================
+// EXPORT / DOWNLOAD CONVERSATION
+// ======================================
+
+async function exportConversation(sessionId) {
+
+    const session = findSession(sessionId);
+
+    if (!session) {
+
+        showError("Conversation not found.");
+
+        return;
+
+    }
+
+    try {
+
+        const data = await apiRequest(
+            `/sessions/${sessionId}/history`
+        );
+
+        const messages = Array.isArray(data.history)
+            ? data.history
+            : [];
+
+        const title = session.title || "New Conversation";
+
+        const exportLines = [
+
+            "GEMINI AI CHATBOT - CONVERSATION EXPORT",
+            "========================================",
+            "",
+            `Title: ${title}`,
+            `Created: ${formatSessionTimestamp(session.created_at)}`,
+            `Last updated: ${formatSessionTimestamp(session.updated_at)}`,
+            `Exported: ${new Date().toLocaleString()}`,
+            "",
+            "CONVERSATION",
+            "============",
+            ""
+
+        ];
+
+        if (messages.length === 0) {
+
+            exportLines.push(
+                "No messages in this conversation."
+            );
+
+        } else {
+
+            messages.forEach(message => {
+
+                const role = message.role === "user"
+                    ? "YOU"
+                    : "GEMINI";
+
+                exportLines.push(`${role}:`);
+                exportLines.push(message.content || "");
+                exportLines.push("");
+
+            });
+
+        }
+
+        exportLines.push("");
+        exportLines.push("========================================");
+        exportLines.push("Exported from Gemini AI Chatbot");
+
+        const fileContent = exportLines.join("\n");
+
+        const blob = new Blob(
+            [fileContent],
+            {
+                type: "text/plain;charset=utf-8"
+            }
+        );
+
+        const downloadUrl = URL.createObjectURL(blob);
+
+        const downloadLink = document.createElement("a");
+
+        const safeFileName = title
+            .replace(/[\\/:*?"<>|]/g, "")
+            .replace(/\s+/g, "_")
+            .slice(0, 80) || "conversation";
+
+        downloadLink.href = downloadUrl;
+        downloadLink.download = `${safeFileName}.txt`;
+
+        document.body.appendChild(downloadLink);
+
+        downloadLink.click();
+
+        downloadLink.remove();
+
+        URL.revokeObjectURL(downloadUrl);
+
+    } catch (error) {
+
+        console.error(
+            "Failed to export conversation:",
+            error
+        );
+
+        showError(
+            `Unable to export conversation: ${error.message}`
+        );
+
+    }
+
 }
 
 
@@ -433,20 +1187,18 @@ async function switchSession(sessionId) {
 // DELETE SAVED SESSION
 // ======================================
 
-async function deleteSession(sessionId) {
+async function deleteSession(sessionId, isArchived = false) {
 
-    const session = sessions.find(
-        item => item.id === sessionId
-    );
+    const session = findSession(sessionId);
 
     if (!session) {
         return;
     }
 
-    // Ask for confirmation
-
     const confirmed = window.confirm(
+
         `Are you sure you want to delete "${session.title}"?\n\nThis will permanently delete the conversation.`
+
     );
 
     if (!confirmed) {
@@ -454,8 +1206,6 @@ async function deleteSession(sessionId) {
     }
 
     try {
-
-        // Delete session from SQLite
 
         await apiRequest(
             `/sessions/${sessionId}`,
@@ -469,19 +1219,23 @@ async function deleteSession(sessionId) {
             sessionId
         );
 
-        // Remove session from frontend state
+
+        // Remove from the correct frontend list
 
         sessions = sessions.filter(
             item => item.id !== sessionId
         );
 
-        // Check whether the deleted session was active
+        archivedSessions = archivedSessions.filter(
+            item => item.id !== sessionId
+        );
 
-        if (currentSessionId === sessionId) {
+
+        // If the deleted session was currently open
+
+        if (!isArchived && currentSessionId === sessionId) {
 
             if (sessions.length > 0) {
-
-                // Select the most recently updated remaining session
 
                 currentSessionId = sessions[0].id;
 
@@ -495,8 +1249,6 @@ async function deleteSession(sessionId) {
 
             } else {
 
-                // No sessions remain
-
                 currentSessionId = null;
 
                 saveSessions();
@@ -505,15 +1257,11 @@ async function deleteSession(sessionId) {
 
                 clearChat();
 
-                // Create a fresh conversation
-
                 await createNewSession();
 
             }
 
         } else {
-
-            // Deleted session was not active
 
             saveSessions();
 
@@ -533,6 +1281,45 @@ async function deleteSession(sessionId) {
         );
 
     }
+
+}
+
+
+// ======================================
+// PIN / UNPIN SAVED SESSION
+// ======================================
+
+async function toggleSessionPin(sessionId, pinned) {
+
+    try {
+
+        await apiRequest(
+            `/sessions/${sessionId}/pin`,
+            {
+                method: "PATCH",
+                body: JSON.stringify({
+                    pinned: pinned
+                })
+            }
+        );
+
+        // Reload both lists to apply the backend ordering.
+
+        await refreshSessionsFromAPI();
+
+    } catch (error) {
+
+        console.error(
+            "Failed to update conversation pin:",
+            error
+        );
+
+        showError(
+            `Unable to ${pinned ? "pin" : "unpin"} conversation: ${error.message}`
+        );
+
+    }
+
 }
 
 
@@ -552,8 +1339,9 @@ async function loadConversationHistory(sessionId) {
 
         data.history.forEach(message => {
 
-            const type =
-                message.role === "user" ? "user" : "bot";
+            const type = message.role === "user"
+                ? "user"
+                : "bot";
 
             addMessage(message.content, type);
 
@@ -562,7 +1350,9 @@ async function loadConversationHistory(sessionId) {
     } catch (error) {
 
         showError(error.message);
+
     }
+
 }
 
 
@@ -589,10 +1379,10 @@ function clearChat() {
         "Ask me anything. I'm here to help you learn, explore and solve problems.";
 
     welcome.appendChild(heading);
-
     welcome.appendChild(paragraph);
 
     chatMessages.appendChild(welcome);
+
 }
 
 
@@ -621,14 +1411,13 @@ function addMessage(message, type) {
     const welcome = document.getElementById("welcome-screen");
 
     if (welcome) {
-
         welcome.remove();
-
     }
 
     chatMessages.appendChild(messageElement);
 
     chatMessages.scrollTop = chatMessages.scrollHeight;
+
 }
 
 
@@ -639,6 +1428,7 @@ function addMessage(message, type) {
 function showError(message) {
 
     addMessage(`Error: ${message}`, "bot");
+
 }
 
 
@@ -655,9 +1445,7 @@ async function sendMessage(message) {
     }
 
     if (!currentSessionId) {
-
         return;
-
     }
 
     const sessionId = currentSessionId;
@@ -670,7 +1458,6 @@ async function sendMessage(message) {
     const loadingElement = document.createElement("div");
 
     loadingElement.className = "loading-message";
-
     loadingElement.textContent = "Gemini is thinking...";
 
     chatMessages.appendChild(loadingElement);
@@ -694,7 +1481,7 @@ async function sendMessage(message) {
 
         addMessage(data.message, "bot");
 
-        // Refresh sessions from SQLite
+        // Refresh active and archived lists from SQLite.
 
         await refreshSessionsFromAPI();
 
@@ -715,6 +1502,7 @@ async function sendMessage(message) {
         messageInput.focus();
 
     }
+
 }
 
 
@@ -722,16 +1510,14 @@ async function sendMessage(message) {
 // FORM SUBMISSION
 // ======================================
 
-chatForm.addEventListener("submit", async (event) => {
+chatForm.addEventListener("submit", async event => {
 
     event.preventDefault();
 
     const message = messageInput.value.trim();
 
     if (!message) {
-
         return;
-
     }
 
     messageInput.value = "";
@@ -747,7 +1533,7 @@ chatForm.addEventListener("submit", async (event) => {
 // ENTER KEY SUBMISSION
 // ======================================
 
-messageInput.addEventListener("keydown", (event) => {
+messageInput.addEventListener("keydown", event => {
 
     if (
         event.key === "Enter" &&
@@ -757,9 +1543,7 @@ messageInput.addEventListener("keydown", (event) => {
         event.preventDefault();
 
         if (!sendButton.disabled) {
-
             chatForm.requestSubmit();
-
         }
 
     }
@@ -768,7 +1552,7 @@ messageInput.addEventListener("keydown", (event) => {
 
 
 // ======================================
-// SEARCH CONVERSATIONS
+// SEARCH ACTIVE AND ARCHIVED CONVERSATIONS
 // ======================================
 
 sessionSearchInput.addEventListener("input", () => {
@@ -814,9 +1598,7 @@ async function initializeApp() {
     const loaded = await loadSessionsFromAPI();
 
     if (!loaded) {
-
         return;
-
     }
 
     renderSessionList();
@@ -830,6 +1612,7 @@ async function initializeApp() {
         await createNewSession();
 
     }
+
 }
 
 

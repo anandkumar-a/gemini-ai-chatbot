@@ -32,13 +32,14 @@ def get_connection():
 
 def initialize_database():
     """
-    Create the database tables if they do not already exist.
+    Create database tables and apply safe schema updates.
     """
 
     connection = get_connection()
 
     try:
 
+        # Create sessions table if it does not exist.
         connection.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
                 session_id TEXT PRIMARY KEY,
@@ -48,6 +49,7 @@ def initialize_database():
             )
         """)
 
+        # Create messages table if it does not exist.
         connection.execute("""
             CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,6 +65,35 @@ def initialize_database():
                 ON DELETE CASCADE
             )
         """)
+
+        # Check which columns already exist.
+        columns = connection.execute(
+            "PRAGMA table_info(sessions)"
+        ).fetchall()
+
+        column_names = [
+            column["name"] for column in columns
+        ]
+
+        # Add pinned column to existing databases if needed.
+        if "pinned" not in column_names:
+
+            connection.execute("""
+                ALTER TABLE sessions
+                ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0
+            """)
+
+            print("Pinned conversations feature added.")
+
+        # Add archived column to existing databases if needed.
+        if "archived" not in column_names:
+
+            connection.execute("""
+                ALTER TABLE sessions
+                ADD COLUMN archived INTEGER NOT NULL DEFAULT 0
+            """)
+
+            print("Archived conversations feature added.")
 
         connection.commit()
 

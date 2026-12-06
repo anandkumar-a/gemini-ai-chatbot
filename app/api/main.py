@@ -89,7 +89,7 @@ app.mount(
 
 
 # ======================================
-# REQUEST MODEL
+# REQUEST MODELS
 # ======================================
 
 class ChatRequest(BaseModel):
@@ -108,6 +108,30 @@ class ChatRequest(BaseModel):
     )
 
 
+class PinRequest(BaseModel):
+
+    pinned: bool = Field(
+        ...,
+        description="True to pin a conversation, false to unpin it."
+    )
+
+
+class RenameRequest(BaseModel):
+
+    title: str = Field(
+        ...,
+        min_length=1,
+        max_length=80,
+        description="New title for the conversation."
+    )
+
+
+class ArchiveRequest(BaseModel):
+
+    archived: bool = Field(
+        ...,
+        description="True to archive, false to restore a conversation."
+    )
 
 
 # ======================================
@@ -126,6 +150,7 @@ def generate_conversation_title(client, user_message: str) -> str:
         fallback_title = "New Conversation"
 
     try:
+
         title_response = client.generate(
             prompt=(
                 "Create a short, meaningful title for this conversation. "
@@ -162,10 +187,12 @@ def generate_conversation_title(client, user_message: str) -> str:
         return title
 
     except Exception as error:
+
         logger.warning(
             "Automatic title generation failed. Using fallback title. Error: %s",
             error
         )
+
         return fallback_title
 
 
@@ -198,7 +225,7 @@ def health_check():
 
 
 # ======================================
-# GET ALL SAVED SESSIONS
+# GET ALL ACTIVE SESSIONS
 # ======================================
 
 @app.get("/sessions")
@@ -210,6 +237,24 @@ def get_all_sessions(request: Request):
         "status": "success",
         "sessions": sessions
     }
+
+
+# ======================================
+# GET ARCHIVED SESSIONS
+# ======================================
+
+@app.get("/sessions/archived")
+def get_archived_sessions(request: Request):
+
+    sessions = (
+        request.app.state.session_repository.get_archived_sessions()
+    )
+
+    return {
+        "status": "success",
+        "sessions": sessions
+    }
+
 
 # ======================================
 # CREATE NEW SESSION
@@ -230,6 +275,155 @@ def create_session(request: Request):
         "status": "success",
         "session_id": session_id,
         "message": "Conversation session created successfully."
+    }
+
+
+# ======================================
+# PIN / UNPIN CONVERSATION
+# ======================================
+
+@app.patch("/sessions/{session_id}/pin")
+def update_session_pin(
+    session_id: str,
+    pin_request: PinRequest,
+    request: Request
+):
+
+    session_repository = request.app.state.session_repository
+
+    # Verify that the conversation exists.
+    session = session_repository.get_session(session_id)
+
+    if session is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation session not found."
+        )
+
+    # Update pin status.
+    updated = session_repository.set_session_pinned(
+        session_id,
+        pin_request.pinned
+    )
+
+    if not updated:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Unable to update conversation pin status."
+        )
+
+    action = "pinned" if pin_request.pinned else "unpinned"
+
+    logger.info(
+        "Conversation %s successfully.",
+        action
+    )
+
+    return {
+        "status": "success",
+        "session_id": session_id,
+        "pinned": pin_request.pinned,
+        "message": f"Conversation {action} successfully."
+    }
+
+
+# ======================================
+# ARCHIVE / RESTORE CONVERSATION
+# ======================================
+
+@app.patch("/sessions/{session_id}/archive")
+def update_session_archive(
+    session_id: str,
+    archive_request: ArchiveRequest,
+    request: Request
+):
+
+    session_repository = request.app.state.session_repository
+
+    # Verify that the conversation exists.
+    session = session_repository.get_session(session_id)
+
+    if session is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation session not found."
+        )
+
+    # Update archive status.
+    updated = session_repository.set_session_archived(
+        session_id,
+        archive_request.archived
+    )
+
+    if not updated:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Unable to update conversation archive status."
+        )
+
+    action = "archived" if archive_request.archived else "restored"
+
+    logger.info("Conversation %s successfully.", action)
+
+    return {
+        "status": "success",
+        "session_id": session_id,
+        "archived": archive_request.archived,
+        "message": f"Conversation {action} successfully."
+    }
+
+
+# ======================================
+# RENAME CONVERSATION
+# ======================================
+
+@app.patch("/sessions/{session_id}/rename")
+def rename_session(
+    session_id: str,
+    rename_request: RenameRequest,
+    request: Request
+):
+
+    session_repository = request.app.state.session_repository
+
+    session = session_repository.get_session(session_id)
+
+    if session is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation session not found."
+        )
+
+    title = rename_request.title.strip()
+
+    if not title:
+        raise HTTPException(
+            status_code=400,
+            detail="Conversation title cannot be empty."
+        )
+
+    if len(title) > 80:
+        raise HTTPException(
+            status_code=400,
+            detail="Conversation title must be 80 characters or fewer."
+        )
+
+    session_repository.update_session_title(
+        session_id,
+        title
+    )
+
+    logger.info("Conversation title manually updated.")
+
+    return {
+        "status": "success",
+        "session_id": session_id,
+        "title": title,
+        "message": "Conversation renamed successfully."
     }
 
 
@@ -256,6 +450,14 @@ def chat(chat_request: ChatRequest, http_request: Request):
             detail="Conversation session not found."
         )
 
+    # Prevent sending messages to archived conversations.
+    if session.get("archived", 0):
+
+        raise HTTPException(
+            status_code=400,
+            detail="This conversation is archived. Restore it before sending messages."
+        )
+
     if not chat_request.message.strip():
 
         raise HTTPException(
@@ -278,7 +480,10 @@ def chat(chat_request: ChatRequest, http_request: Request):
         )
 
         # Generate a title after the first user-assistant exchange.
-        if conversation.get_message_count() == 2:
+        if (
+            conversation.get_message_count() == 2
+            and session.get("title") == "New Conversation"
+        ):
 
             title = generate_conversation_title(
                 client=http_request.app.state.gemini,
@@ -313,6 +518,9 @@ def chat(chat_request: ChatRequest, http_request: Request):
             "message": response,
             "usage": usage
         }
+
+    except HTTPException:
+        raise
 
     except Exception as error:
 
@@ -390,6 +598,16 @@ def get_session_usage(session_id: str, request: Request):
         "session_id": session_id,
         "usage": tracker.get_summary()
     }
+
+
+# ======================================
+# FAVICON
+# ======================================
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+
+    return FileResponse("app/static/favicon.ico")
 
 
 # ======================================

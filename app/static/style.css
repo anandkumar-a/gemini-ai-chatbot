@@ -108,7 +108,9 @@ body {
 }
 
 
-/* Conversation search */
+/* ========================================
+   4. CONVERSATION SEARCH
+======================================== */
 
 .session-search-container {
     margin: 0 0 14px;
@@ -150,16 +152,20 @@ body {
 
 
 /* ========================================
-   4. SESSION LIST
+   5. SESSION LIST
 ======================================== */
 
-#session-list {
+#session-list,
+#archived-session-list {
     display: flex;
     flex-direction: column;
     gap: 7px;
 }
 
-/* Session row */
+
+/* ========================================
+   6. SESSION ROW
+======================================== */
 
 .session-item-row {
     display: flex;
@@ -168,12 +174,14 @@ body {
     padding: 3px 5px 3px 0;
     border-radius: 8px;
     transition: background 0.2s;
+    position: relative;
 }
 
 .session-item-row:hover,
 .session-item-row.active {
     background: var(--sidebar-hover);
 }
+
 
 /* Session title */
 
@@ -225,51 +233,246 @@ body {
     color: #c4c7d0;
 }
 
-/* Delete session button */
 
-.delete-session-btn {
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
+/* ========================================
+   7. SESSION TITLE AND PIN INDICATOR
+======================================== */
+
+.session-title-line {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.session-title-line .session-title {
+    flex: 1;
+    min-width: 0;
+}
+
+.session-pinned-indicator {
+    flex: 0 0 auto;
+    color: #fbbf24;
+    font-size: 8px;
+    line-height: 1;
+    margin-right: 2px;
+}
+
+
+/* ========================================
+   8. THREE-DOT ACTION MENU
+======================================== */
+
+.session-actions {
+    position: relative;
+    flex: 0 0 30px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.session-actions-trigger {
+    width: 29px;
+    height: 32px;
     display: flex;
     align-items: center;
     justify-content: center;
+    border: 0;
+    border-radius: 7px;
     background: transparent;
-    border: none;
-    border-radius: 6px;
-    color: #a1a1aa;
+    color: #aeb4c0;
     cursor: pointer;
-    font-size: 17px;
+    font-size: 21px;
+    line-height: 1;
     opacity: 0;
-    transition:
-        background 0.2s,
-        color 0.2s,
-        opacity 0.2s;
+    transition: background 0.18s ease, color 0.18s ease, opacity 0.18s ease;
 }
 
-/* Show delete button on hover */
-
-.session-item-row:hover .delete-session-btn,
-.session-item-row.active .delete-session-btn {
+.session-item-row:hover .session-actions-trigger,
+.session-item-row.active .session-actions-trigger,
+.session-actions-trigger:focus-visible,
+.session-actions-trigger[aria-expanded="true"] {
     opacity: 1;
 }
 
-/* Delete button hover */
-
-.delete-session-btn:hover {
-    background: rgba(239, 68, 68, 0.15);
-    color: #f87171;
+.session-actions-trigger:hover,
+.session-actions-trigger[aria-expanded="true"] {
+    background: #3a4050;
+    color: #ffffff;
 }
 
-/* Delete button focus */
+.session-actions-menu {
+    position: absolute;
+    z-index: 30;
+    top: 35px;
+    right: 0;
+    width: 190px;
+    padding: 5px;
+    display: none;
+    background: #252a37;
+    border: 1px solid #414858;
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
 
-.delete-session-btn:focus-visible {
+.session-actions-menu.open {
+    display: block;
+    animation: menuAppear 0.14s ease-out;
+}
+
+.session-menu-item {
+    width: 100%;
+    min-height: 35px;
+    display: flex;
+    align-items: center;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #e5e7eb;
+    text-align: left;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.session-menu-item:hover {
+    background: #3a4050;
+    color: #ffffff;
+}
+
+.session-menu-item.danger {
+    color: #fca5a5;
+}
+
+.session-menu-item.danger:hover {
+    background: rgba(239, 68, 68, 0.14);
+    color: #fecaca;
+}
+
+.session-menu-separator {
+    height: 1px;
+    margin: 4px 5px;
+    background: #414858;
+}
+
+@keyframes menuAppear {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+
+/* ========================================
+   9. ARCHIVED CONVERSATIONS SECTION
+======================================== */
+
+.archived-section {
+    margin-top: 22px;
+    padding-top: 14px;
+    border-top: 1px solid #383b47;
+}
+
+/* Expand / collapse heading */
+
+.archived-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 8px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: #a1a1aa;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.archived-toggle:hover {
+    background: var(--sidebar-hover);
+    color: #ffffff;
+}
+
+.archived-toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.archived-count {
+    flex: 0 0 auto;
+    min-width: 19px;
+    padding: 2px 6px;
+    border-radius: 10px;
+    background: #343a49;
+    color: #cbd5e1;
+    font-size: 10px;
+    text-align: center;
+    letter-spacing: normal;
+}
+
+.archived-chevron {
+    flex: 0 0 auto;
+    font-size: 12px;
+    transition: transform 0.2s ease;
+}
+
+.archived-toggle[aria-expanded="false"] .archived-chevron {
+    transform: rotate(-90deg);
+}
+
+/* Archived list */
+
+.archived-session-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-top: 7px;
+}
+
+.archived-session-list.collapsed {
+    display: none;
+}
+
+#archived-session-list .session-item {
+    opacity: 0.85;
+}
+
+#archived-session-list .session-item:hover {
     opacity: 1;
-    outline: 2px solid #f87171;
-    outline-offset: 2px;
 }
 
-/* Sidebar footer */
+.archived-empty-message {
+    margin: 8px 5px !important;
+    color: #858b98 !important;
+    font-size: 11px !important;
+    font-weight: 400 !important;
+    line-height: 1.5;
+    text-transform: none !important;
+    letter-spacing: normal !important;
+}
+
+
+/* ========================================
+   10. SIDEBAR FOOTER
+======================================== */
 
 .sidebar-footer {
     border-top: 1px solid #383b47;
@@ -280,7 +483,7 @@ body {
 
 
 /* ========================================
-   5. CHAT CONTAINER
+   11. CHAT CONTAINER
 ======================================== */
 
 .chat-container {
@@ -293,7 +496,7 @@ body {
 
 
 /* ========================================
-   6. CHAT HEADER
+   12. CHAT HEADER
 ======================================== */
 
 .chat-header {
@@ -319,7 +522,7 @@ body {
 
 
 /* ========================================
-   7. MESSAGE AREA
+   13. MESSAGE AREA
 ======================================== */
 
 .chat-messages {
@@ -355,7 +558,7 @@ body {
 
 
 /* ========================================
-   8. MESSAGE BUBBLES
+   14. MESSAGE BUBBLES
 ======================================== */
 
 .message {
@@ -397,7 +600,7 @@ body {
 
 
 /* ========================================
-   9. LOADING INDICATOR
+   15. LOADING INDICATOR
 ======================================== */
 
 .loading-message {
@@ -420,7 +623,7 @@ body {
 
 
 /* ========================================
-   10. CHAT INPUT
+   16. CHAT INPUT
 ======================================== */
 
 .chat-input-container {
@@ -500,7 +703,7 @@ body {
 
 
 /* ========================================
-   11. SCROLLBAR
+   17. SCROLLBAR
 ======================================== */
 
 .chat-messages::-webkit-scrollbar,
@@ -520,7 +723,7 @@ body {
 
 
 /* ========================================
-   12. RESPONSIVE DESIGN
+   18. RESPONSIVE DESIGN
 ======================================== */
 
 @media (max-width: 768px) {
@@ -548,6 +751,7 @@ body {
     }
 
 }
+
 
 @media (max-width: 550px) {
 
@@ -593,12 +797,40 @@ body {
         font-size: 9px;
     }
 
-    .delete-session-btn {
-        width: 23px;
-        min-width: 23px;
-        height: 28px;
-        font-size: 15px;
+    .session-actions {
+        flex-basis: 25px;
+    }
+
+    .session-actions-trigger {
+        width: 25px;
+        height: 30px;
         opacity: 1;
+    }
+
+    .session-actions-menu {
+        right: 0;
+        width: 180px;
+    }
+
+    .archived-section {
+        margin-top: 15px;
+        padding-top: 10px;
+    }
+
+    .archived-toggle {
+        padding: 8px 5px;
+        font-size: 9px;
+        gap: 3px;
+    }
+
+    .archived-count {
+        min-width: 16px;
+        padding: 1px 4px;
+        font-size: 9px;
+    }
+
+    .archived-chevron {
+        font-size: 10px;
     }
 
     .chat-header {
@@ -652,7 +884,7 @@ body {
 
 
 /* ========================================
-   13. ACCESSIBILITY
+   19. ACCESSIBILITY
 ======================================== */
 
 button:focus-visible,
