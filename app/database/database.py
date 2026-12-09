@@ -1,4 +1,5 @@
 
+import os
 import sqlite3
 
 from pathlib import Path
@@ -7,9 +8,15 @@ from pathlib import Path
 # Find the main project directory
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-# Database file location
-DATABASE_DIR = BASE_DIR / "data"
-DATABASE_PATH = DATABASE_DIR / "chatbot.db"
+# Default local database location
+DEFAULT_DATABASE_PATH = BASE_DIR / "data" / "chatbot.db"
+
+# Allow deployment platforms to configure database storage
+DATABASE_PATH = Path(
+    os.getenv("DATABASE_PATH") or str(DEFAULT_DATABASE_PATH)
+)
+
+DATABASE_DIR = DATABASE_PATH.parent
 
 
 def get_connection():
